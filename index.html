@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Information Diffusion Animation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+        }
+        #network {
+            width: 600px;
+            height: 400px;
+            border: 1px solid #ccc;
+            margin: 20px auto;
+        }
+        button {
+            margin: 10px;
+            padding: 10px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #ddd;
+        }
+        #controls {
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h2>Information Diffusion in Social Networks</h2>
+    <div id="controls">
+        <button onclick="startDiffusion('ic')">Independent Cascade</button>
+        <button onclick="startDiffusion('lt')">Linear Threshold</button>
+        <button onclick="startDiffusion('sir')">SIR Model</button>
+        <button onclick="resetNetwork()">Reset</button>
+    </div>
+    <div id="network"></div>
+
+    <!-- Libraries -->
+    <script src="https://visjs.github.io/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    <script>
+        // Define the social network: nodes and edges
+        const nodes = new vis.DataSet([
+            { id: 1, label: '1', state: 'inactive', color: { background: 'lightblue' } },
+            { id: 2, label: '2', state: 'inactive', color: { background: 'lightblue' } },
+            { id: 3, label: '3', state: 'inactive', color: { background: 'lightblue' } },
+            { id: 4, label: '4', state: 'inactive', color: { background: 'lightblue' } },
+            { id: 5, label: '5', state: 'inactive', color: { background: 'lightblue' } },
+            { id: 6, label: '6', state: 'inactive', color: { background: 'lightblue' } }
+        ]);
+
+        const edges = new vis.DataSet([
+            { from: 1, to: 2 },
+            { from: 1, to: 3 },
+            { from: 2, to: 3 },
+            { from: 2, to: 4 },
+            { from: 3, to: 4 },
+            { id: 6, from: 4, to: 5 },
+            { from: 5, to: 6 }
+        ]);
+
+        // Initialize the network
+        const container = document.getElementById('network');
+        const data = { nodes: nodes, edges: edges };
+        const options = {
+            nodes: { shape: 'dot', size: 15, font: { size: 16 } },
+            edges: { arrows: { to: { enabled: false } } },
+            physics: { enabled: true }
+        };
+        const network = new vis.Network(container, data, options);
+
+        // Animation control
+        let animationInterval = null;
+
+        // Reset the network
+        function resetNetwork() {
+            clearInterval(animationInterval);
+            nodes.update(nodes.get().map(node => ({
+                id: node.id,
+                state: 'inactive',
+                color: { background: 'lightblue' },
+                size: 15
+            })));
+        }
+
+        // Start diffusion for the selected model
+        function startDiffusion(model) {
+            resetNetwork();
+            // Seed node (node 1 starts active/infected)
+            nodes.update({ id: 1, state: model === 'sir' ? 'infected' : 'active', color: { background: 'red' } });
+
+            let step = 0;
+            const maxSteps = 10; // Limit simulation steps
+
+            if (model === 'ic') {
+                animateIndependentCascade();
+            } else if (model === 'lt') {
+                animateLinearThreshold();
+            } else if (model === 'sir') {
+                animateSIR();
+            }
+
+            function animateIndependentCascade() {
+                animationInterval = setInterval(() => {
+                    if (step >= maxSteps) {
+                        clearInterval(animationInterval);
+                        return;
+                    }
+                    const newlyActive = [];
+                    nodes.get().forEach(node => {
+                        if (node.state === 'active' && step === 0) { // Only seed node at step 0
+                            edges.get().forEach(edge => {
+                                if (edge.from === node.id && nodes.get(edge.to).state === 'inactive') {
+                                    if (Math.random() < 0.4) { // Activation probability
+                                        newlyActive.push(edge.to);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                    newlyActive.forEach(id => {
+                        nodes.update({ id, state: 'active', color: { background: 'red' }, size: 20 });
+                        animateNode(id);
+                    });
+                    step++;
+                    if (newlyActive.length === 0) {
+                        clearInterval(animationInterval);
+                    }
+                }, 1000);
+            }
+
+            function animateLinearThreshold() {
+                // Assign random thresholds to nodes
+                const thresholds = {};
+                nodes.get().forEach(node => thresholds[node.id] = Math.random() * 0.5 + 0.2);
+
+                animationInterval = setInterval(() => {
+                    if (step >= maxSteps) {
+                        clearInterval(animationInterval);
+                        return;
+                    }
+                    const newlyActive = [];
+                    nodes.get().forEach(node => {
+                        if (node.state === 'inactive') {
+                            let activeNeighbors = 0;
+                            let totalNeighbors = 0;
+                            edges.get().forEach(edge => {
+                                if (edge.to === node.id) {
+                                    totalNeighbors++;
+                                    if (nodes.get(edge.from).state === 'active') {
+                                        activeNeighbors++;
+                                    }
+                                }
+                                if (edge.from === node.id) {
+                                    totalNeighbors++;
+                                    if (nodes.get(edge.to).state === 'active') {
+                                        activeNeighbors++;
+                                    }
+                                }
+                            });
+                            if (totalNeighbors > 0 && activeNeighbors / totalNeighbors >= thresholds[node.id]) {
+                                newlyActive.push(node.id);
+                            }
+                        }
+                    });
+                    newlyActive.forEach(id => {
+                        nodes.update({ id, state: 'active', color: { background: 'red' }, size: 20 });
+                        animateNode(id);
+                    });
+                    step++;
+                    if (newlyActive.length === 0) {
+                        clearInterval(animationInterval);
+                    }
+                }, 1000);
+            }
+
+            function animateSIR() {
+                const infectionRate = 0.3;
+                const recoveryRate = 0.2;
+                animationInterval = setInterval(() => {
+                    if (step >= maxSteps) {
+                        clearInterval(animationInterval);
+                        return;
+                    }
+                    const newlyInfected = [];
+                    const newlyRecovered = [];
+                    nodes.get().forEach(node => {
+                        if (node.state === 'infected') {
+                            edges.get().forEach(edge => {
+                                if (edge.from === node.id && nodes.get(edge.to).state === 'susceptible') {
+                                    if (Math.random() < infectionRate) {
+                                        newlyInfected.push(edge.to);
+                                    }
+                                }
+                            });
+                            if (Math.random() < recoveryRate) {
+                                newlyRecovered.push(node.id);
+                            }
+                        }
+                    });
+                    newlyInfected.forEach(id => {
+                        nodes.update({ id, state: 'infected', color: { background: 'red' }, size: 20 });
+                        animateNode(id);
+                    });
+                    newlyRecovered.forEach(id => {
+                        nodes.update({ id, state: 'recovered', color: { background: 'green' }, size: 15 });
+                        animateNode(id);
+                    });
+                    step++;
+                    if (newlyInfected.length === 0 && newlyRecovered.length === 0) {
+                        clearInterval(animationInterval);
+                    }
+                }, 1000);
+            }
+        }
+
+        // Animate node activation
+        function animateNode(nodeId) {
+            const node = nodes.get(nodeId);
+            nodes.update({ id: nodeId, size: 25 });
+            setTimeout(() => {
+                nodes.update({ id: nodeId, size: node.state === 'recovered' ? 15 : 20 });
+            }, 500);
+        }
+    </script>
+</body>
+</html>
